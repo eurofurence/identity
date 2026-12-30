@@ -22,17 +22,20 @@ class ForgotPasswordController extends Controller
 
         RateLimiter::hit($key);
 
-        $status = Password::sendResetLink(
-            $request->only('email')
-        );
+        // Same answer whether or not the address belongs to an account, and the same work inside the
+        // request: looking up the user and sending the mail happens after the response went out.
+        $email = $request->get('email');
+        app()->terminating(function () use ($email) {
+            $user = User::whereEmail($email)->first();
+            if ($user !== null) {
+                Password::sendResetLink(['email' => $email]);
+                activity()
+                    ->byAnonymous()
+                    ->on($user)
+                    ->log('mail-reset-password');
+            }
+        });
 
-        activity()
-            ->byAnonymous()
-            ->on(User::whereEmail($request->get('email'))->firstOrFail())
-            ->log('mail-reset-password');
-
-        return $status === Password::RESET_LINK_SENT
-            ? Inertia::render('Auth/ForgotPassword', ['status' => __($status)])
-            : back()->withErrors(['email' => __($status)]);
+        return Inertia::render('Auth/ForgotPassword', ['status' => __(Password::RESET_LINK_SENT)]);
     }
 }

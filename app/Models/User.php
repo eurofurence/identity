@@ -17,6 +17,7 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\Notification;
 use Laravel\Sanctum\HasApiTokens;
+use Laravel\Sanctum\TransientToken;
 use Mtvs\EloquentHashids\HasHashid;
 use Mtvs\EloquentHashids\HashidRouting;
 use Spatie\Activitylog\LogOptions;
@@ -146,11 +147,44 @@ class User extends Authenticatable implements FilamentUser, MustVerifyEmail
         $this->twoFactors()->delete();
     }
 
+    /**
+     * Scopes that may be used in place of another one.
+     * Hydra advertises "groups.write" while the policies ask for "groups.update".
+     */
+    private const SCOPE_ALIASES = [
+        'groups.update' => ['groups.write'],
+    ];
+
+    /**
+     * Whether the OAuth2 access token of the current request (introspected by the "api" guard) carries the scope.
+     */
     public function appCan(string $scope)
     {
-        $auth = Auth::guard('api');
+        $granted = Auth::guard('api')->getScopes();
 
-        return in_array($scope, $auth->getScopes(), true);
+        foreach ([$scope, ...(self::SCOPE_ALIASES[$scope] ?? [])] as $candidate) {
+            if (in_array($candidate, $granted, true)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Sanctum resolves API users through the Hydra backed "api" guard and then attaches a
+     * TransientToken, whose can() is always true. The scopes that were really granted live
+     * on the guard, so ask it instead of the transient token.
+     */
+    public function tokenCan(string $ability): bool
+    {
+        $token = $this->currentAccessToken();
+
+        if ($token === null || $token instanceof TransientToken) {
+            return $this->appCan($ability);
+        }
+
+        return $token->can($ability) || collect(self::SCOPE_ALIASES[$ability] ?? [])->contains(fn ($alias) => $token->can($alias));
     }
 
     public function permCheck(string $ability)
@@ -165,10 +199,8 @@ class User extends Authenticatable implements FilamentUser, MustVerifyEmail
         if (Auth::guard('web')->check() || Auth::guard('staff')->check()) {
             return true;
         }
-        $sanctumCheck = $this->tokenCan($ability);
-        $appCheck = $this->appCan($ability);
 
-        return $sanctumCheck || $appCheck;
+        return $this->tokenCan($ability);
     }
 
     public function canAccessPanel($panel): bool

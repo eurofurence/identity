@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api\v1;
 
+use App\Enums\GroupUserLevel;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\GroupUserStoreRequest;
 use App\Http\Resources\V1\GroupUserCollection;
@@ -42,7 +43,7 @@ class GroupUserController extends Controller
         // For staff members, they might not be group members but can still create
         $userInGroup = $group->users()->find($request->user()->id);
         if ($userInGroup && $userInGroup->pivot) {
-            $this->authorize('create', [$userInGroup->pivot]);
+            $this->authorize('create', [$userInGroup->pivot, GroupUserLevel::tryFrom($request->validationData()['level'] ?? '')]);
         } else {
             // If not a group member, check if they can update the group itself
             $this->authorize('update', $group);
@@ -72,14 +73,17 @@ class GroupUserController extends Controller
 
     public function destroy(Group $group, User $user, Request $request)
     {
-        // For staff members, they might not be group members but can still delete
-        $userInGroup = $group->users()->find($request->user()->id);
-        if ($userInGroup && $userInGroup->pivot) {
-            $this->authorize('delete', [$userInGroup->pivot]);
-        } else {
-            // If not a group member, check if they can update the group itself
-            $this->authorize('update', $group);
+        // Whether the caller may remove members is decided first and does not depend on the target,
+        // so the answer tells nothing about who is in the group.
+        $this->authorize('removeMembers', $group);
+
+        $target = $group->users()->find($user->id)?->pivot;
+        if ($target === null) {
+            // Not a member (any more): nothing to remove.
+            return response(null, 204);
         }
+        // Authorize against the membership that is removed, so that owners stay protected.
+        $this->authorize('delete', $target);
 
         $group->users()->detach($user);
 

@@ -1,12 +1,13 @@
 <script setup>
 
-import {computed, ref} from "vue";
+import {computed, mergeProps, ref} from "vue";
 import LoginScreenWelcome from "@/Auth/LoginScreenWelcome.vue";
 import {Head, useForm} from "@inertiajs/vue3";
 import InputText from "primevue/inputtext";
 import InlineMessage from "primevue/inlinemessage";
 import Button from "primevue/button";
 import InputOtp from 'primevue/inputotp'
+import otpPreset from '@/presets/aura/inputotp'
 
 const props = defineProps({
     lastUsedMethod: String,
@@ -40,7 +41,21 @@ const otherMethodAvailable = computed(() => {
 })
 
 const submitForm = () => {
+    if (form.processing) {
+        return
+    }
     form.post(props.submitFormUrl)
+}
+
+// Numeric keyboard on mobile and one-time-code autofill, without blocking Tab like integer-only does.
+// A pt section given here replaces the preset's section, so the preset styling is merged back in.
+const otpInputPt = {
+    input: {
+        root: (options) => mergeProps(otpPreset.input.root(options), {
+            inputmode: 'numeric',
+            autocomplete: 'one-time-code',
+        }),
+    },
 }
 
 const toggleMethod = () => {
@@ -69,7 +84,8 @@ const selectedMethod = ref(props.lastUsedMethod);
                     />
                     <InputOtp
                         v-else
-                        autocomplete="one-time-code"
+                        :pt="otpInputPt"
+                        @keydown.enter.prevent="submitForm"
                         :length="6"
                         class="w-full flex grid-cols-6 justify-between"
                         :invalid="form.invalid('code')"

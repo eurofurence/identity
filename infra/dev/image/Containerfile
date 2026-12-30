@@ -27,12 +27,15 @@ ENV TZ=UTC
 RUN set -xe; \
     echo "==> Installing basic dependencies"; \
     microdnf install -y --nodocs vim nano git wget procps-ng sudo unzip; \
-    microdnf reinstall tzdata -y; \
+    # ubi-minimal ships tzdata without zone files. The installed build is often gone from the repo, then update instead.
+    microdnf reinstall tzdata -y || microdnf update -y tzdata; \
     \
     echo "==> Setting up RPM repositories"; \
     wget -q https://dl.fedoraproject.org/pub/epel/epel-release-latest-9.noarch.rpm -O epel-release.rpm; \
       rpm -i epel-release.rpm; rm -f epel-release.rpm; \
-    wget -q https://rpms.remirepo.net/enterprise/remi-release-9.rpm -O remi-release.rpm; \
+    # remi-release-9.rpm follows the newest minor release and refuses older base images, so take the one matching this image
+    . /etc/os-release; \
+    wget -q "https://rpms.remirepo.net/enterprise/remi-release-${VERSION_ID}.rpm" -O remi-release.rpm; \
       rpm -i remi-release.rpm; rm -f remi-release.rpm; \
     \
     echo "==> Installing c-ares (swoole requirement) from compatible repository"; \

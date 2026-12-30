@@ -42,6 +42,20 @@
                         <InlineMessage v-if="form.invalid('email')" severity="error">{{ form.errors.email }}
                         </InlineMessage>
                     </div>
+                    <div v-if="emailChanged" class="flex flex-col gap-2">
+                        <label for="current_password">{{ $trans('current_password') }}</label>
+                        <InputText id="current_password"
+                                   type="password"
+                                   autocomplete="current-password"
+                                   :invalid="form.invalid('current_password')"
+                                   v-model="form.current_password"
+                                   aria-describedby="current-password-help"
+                        />
+                        <small id="current-password-help">Changing your email address needs your password.</small>
+                        <InlineMessage v-if="form.invalid('current_password')" severity="error">
+                            {{ form.errors.current_password }}
+                        </InlineMessage>
+                    </div>
                     <div class="flex flex-col gap-2">
                         <label for="name">{{ $trans('name') }}</label>
                         <InputText id="name"
@@ -146,7 +160,7 @@ import BaseInput from '@/Components/BaseInput.vue'
 import BaseButton from '@/Components/BaseButton.vue'
 import PrimaryButton from '@/Components/PrimaryButton.vue'
 import AvatarModal from '@/Profile/AvatarModal.vue'
-import {computed, ref} from "vue";
+import {computed, ref, watch} from "vue";
 import BaseAlert from "@/Components/BaseAlert.vue";
 import InputText from "primevue/inputtext";
 import InlineMessage from "primevue/inlinemessage";
@@ -159,7 +173,15 @@ const props = defineProps({
 const form = useForm('post', route('settings.update-profile.update'), {
     name: usePage().props.user.name,
     email: usePage().props.user.email,
+    current_password: '',
 });
+const emailChanged = computed(() => form.email !== usePage().props.user.email)
+// do not keep (and send) a typed password once the field is hidden again
+watch(emailChanged, (changed) => {
+    if (!changed) {
+        form.current_password = ''
+    }
+})
 const file = ref(null)
 const previewUrl = ref(null)
 const avatarModal = ref(null)
@@ -173,7 +195,8 @@ function onFileChange(e) {
 
 function submitForm() {
     form.post(
-        route('settings.update-profile.update')
+        route('settings.update-profile.update'),
+        {onSuccess: () => form.current_password = ''}
     )
 }
 

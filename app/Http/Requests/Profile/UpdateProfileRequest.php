@@ -4,6 +4,7 @@ namespace App\Http\Requests\Profile;
 
 use Auth;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
 
 class UpdateProfileRequest extends FormRequest
 {
@@ -21,6 +22,12 @@ class UpdateProfileRequest extends FormRequest
                 'email',
                 'required',
                 'unique:users,email,' . Auth::id(),
+            ],
+            // Changing the address hands over the account, so it needs the password again.
+            'current_password' => [
+                Rule::excludeIf(fn () => $this->user()->email === $this->input('email')),
+                'required',
+                'current_password',
             ],
         ];
     }

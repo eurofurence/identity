@@ -76,7 +76,12 @@ class GroupPolicy
 
     public function create(User $user): bool
     {
-        return $user->can('admin.groups.create');
+        if (! $user->can('admin.groups.create')) {
+            return false;
+        }
+
+        // openapi.yml documents groups.create, which Hydra does not offer. A token that may change groups may create them.
+        return Auth::guard('admin')->check() || $user->scopeCheck('groups.create') || $user->scopeCheck('groups.update');
     }
 
     public function update(User $user, Group $group): bool
@@ -94,6 +99,20 @@ class GroupPolicy
             ->exists();
 
         return (Auth::guard('admin')->check() && $user->can('admin.groups.update')) || (($userAdminInGroup || $userAdminInParentGroup) && $user->scopeCheck('groups.update'));
+    }
+
+    /**
+     * Remove members: admin or owner of the group or its parent. openapi.yml documents groups.delete,
+     * the code always asked for groups.update, so both are taken.
+     */
+    public function removeMembers(User $user, Group $group): Response
+    {
+        $hasScope = $user->scopeCheck('groups.update') || $user->scopeCheck('groups.delete');
+        if ($hasScope && ($group->isAdmin($user) || $group->parent?->isAdmin($user))) {
+            return Response::allow();
+        }
+
+        return Response::deny('Insufficient permissions, you cannot delete users.');
     }
 
     public function delete(User $user, Group $group): bool

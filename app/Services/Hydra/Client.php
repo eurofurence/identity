@@ -198,14 +198,18 @@ class Client
         }
     }
 
+    /**
+     * Ends every login session of the subject and revokes all consent sessions,
+     * which also revokes the access and refresh tokens issued for them.
+     */
     public function invalidateAllSessions(string $subject)
     {
         try {
-            return Http::hydraAdmin()->delete('/admin/oauth2/auth/sessions/login', [
-                'query' => [
-                    'subject' => $subject,
-                ],
-            ])->successful();
+            $query = http_build_query(['subject' => $subject]);
+            $login = Http::hydraAdmin()->delete('/admin/oauth2/auth/sessions/login?' . $query);
+            $consent = Http::hydraAdmin()->delete('/admin/oauth2/auth/sessions/consent?' . $query . '&all=true');
+
+            return $login->successful() && $consent->successful();
         } catch (Exception $e) {
             if ($e->getCode() === 404) {
                 throw new ModelNotFoundException('The requested Resource does not exist.');

@@ -3,6 +3,7 @@
 namespace App\Console\Commands\User;
 
 use App\Models\User;
+use App\Services\Auth\SessionInvalidator;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Hash;
 
@@ -24,6 +25,7 @@ class UserChangePasswordCommand extends Command
         $password = $this->secret('New Password');
         $user->password = Hash::make($password);
         $user->save();
+        (new SessionInvalidator())->invalidate($user);
         $this->info('Password changed');
     }
 }

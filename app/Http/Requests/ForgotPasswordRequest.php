@@ -9,7 +9,8 @@ class ForgotPasswordRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'email' => 'email|required|exists:users,email',
+            // No exists rule: the answer must not tell whether an account exists.
+            'email' => 'email|required',
         ];
     }
 }

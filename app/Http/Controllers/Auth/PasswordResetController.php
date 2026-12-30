@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\PasswordResetRequest;
+use App\Services\Auth\SessionInvalidator;
 use Illuminate\Auth\Events\PasswordReset;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
@@ -30,8 +31,14 @@ class PasswordResetController extends Controller
                 $user->save();
 
                 event(new PasswordReset($user));
+                (new SessionInvalidator())->invalidate($user);
             }
         );
+
+        if ($status === Password::INVALID_USER) {
+            // Do not tell whether the address has an account.
+            $status = Password::INVALID_TOKEN;
+        }
 
         return $status === Password::PASSWORD_RESET
             ? redirect()->route('auth.login.view')->with('status', __($status))

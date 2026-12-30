@@ -17,6 +17,8 @@ class GroupMemberController extends Controller
 {
     public function index(Group $group, Request $request)
     {
+        $this->authorize('view', $group);
+
         return Inertia::render('Staff/Groups/Tabs/MemberTab', [
             'group' => $group->loadCount('users')->only(['hashid', 'name', 'users_count', 'parent_id']),
             'parent' => $group->parent?->only(['hashid', 'name']),
@@ -48,6 +50,9 @@ class GroupMemberController extends Controller
 
     public function store(Group $group, Request $request)
     {
+        // Only admins/owners of the group (or its parent) may add members.
+        $this->authorize('update', $group);
+
         $request->validate([
             'email' => 'required_without:user_id|nullable|email|exists:users,email',
             'user_id' => 'required_without:email|nullable|exists:users,id',
@@ -84,6 +89,8 @@ class GroupMemberController extends Controller
 
     public function edit(Group $group, User $member)
     {
+        $this->authorize('update', $group);
+
         return Inertia::render('Staff/GroupMember/GroupMemberEdit', [
             'group' => $group,
             // Load pivot data
@@ -103,13 +110,15 @@ class GroupMemberController extends Controller
         }
 
         $data = $request->validate([
-            'level' => new Enum(GroupUserLevel::class),
+            'level' => ['required', new Enum(GroupUserLevel::class)],
         ]);
 
-        $requestMember = $group->users()->find($member->id)->pivot;
-        $this->authorize('update', $requestMember);
+        // Caller first, so the answer does not tell who is in the group.
+        $this->authorize('update', $group);
+        // Membership that is changed. The policy derives the rights from the acting user's own level.
+        $pivot = $group->users()->findOrFail($member->id)->pivot;
+        $this->authorize('update', [$pivot, GroupUserLevel::from($data['level'])]);
 
-        $pivot = $group->users()->find($member->id)->pivot;
         $pivot->update($data);
 
         return to_route('staff.groups.members.index', ['group' => $group->hashid()]);
@@ -125,8 +134,11 @@ class GroupMemberController extends Controller
             throw ValidationException::withMessages(['You cannot remove yourself.']);
         }
 
-        $requestMember = $group->users()->find($member)->pivot;
-        $this->authorize('delete', $requestMember);
+        // Caller first, so the answer does not tell who is in the group.
+        $this->authorize('removeMembers', $group);
+        // Membership that is removed. The policy derives the rights from the acting user's own level.
+        $pivot = $group->users()->findOrFail($member->id)->pivot;
+        $this->authorize('delete', $pivot);
         $group->users()->detach($member);
         // If group has children, remove them from the children
         if ($group->children()->exists()) {

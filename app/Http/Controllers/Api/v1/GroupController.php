@@ -45,7 +45,7 @@ class GroupController extends Controller
     public function store(GroupStoreRequest $request)
     {
         $this->authorize('create', Group::class);
-        $group = Group::create($request->validationData());
+        $group = Group::create($request->only(['type', 'name', 'description', 'logo']));
 
         return new GroupResource($group);
     }
@@ -60,7 +60,8 @@ class GroupController extends Controller
     public function update(GroupUpdateRequest $request, Group $group)
     {
         $this->authorize('update', [$group, $request->user()]);
-        $group->fill($request->validationData());
+        // Only fields a group admin may change. type, parent_id, system_name and the Nextcloud fields are not among them.
+        $group->fill($request->only(['name', 'description', 'logo']));
         $group->save();
 
         return new GroupResource($group);

@@ -7,6 +7,7 @@ use App\Services\Hydra\Client;
 use App\Services\YubicoService;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Validation\ValidationException;
@@ -105,8 +106,19 @@ class TwoFactorController extends Controller
         RateLimiter::hit($limitKey, 120);
 
         $factorModel = $twoFactors->first();
-        $success = (new TwoFactorAuth())->verifyCode($factorModel->secret, $data['code']);
+        $timeslice = 0;
+        $success = (new TwoFactorAuth())->verifyCode($factorModel->secret, $data['code'], 1, null, $timeslice);
+        // A code is valid for up to 90 seconds. Accept each time step once, and nothing older than the last
+        // accepted one, so a code that was seen (shoulder surfing, phishing proxy) cannot be used for a second login.
         if ($success) {
+            $lastUsedKey = 'totp-last-timeslice-' . $factorModel->id;
+            $alreadyUsed = $timeslice <= (int) Cache::get($lastUsedKey, 0)
+                // add() is atomic: of two requests with the same code only one gets true
+                || ! Cache::add('totp-used-' . $factorModel->id . '-' . $timeslice, true, now()->addMinutes(10));
+            if ($alreadyUsed) {
+                throw ValidationException::withMessages(['code' => 'This code was already used. Please wait for the next one.']);
+            }
+            Cache::put($lastUsedKey, $timeslice, now()->addMinutes(10));
             RateLimiter::clear($limitKey);
             $factorModel->update(['last_used_at' => now()]);
         }
